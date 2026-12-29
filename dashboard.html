@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Upload - VidDrop Admin</title>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background: #0f172a; color: #f8fafc; margin: 0; padding: 0; }
+        header { background: #1e293b; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; }
+        header h2 { margin: 0; color: #38bdf8; font-size: 1.3rem; }
+        .btn-logout { background: #ef4444; color: #fff; border: none; padding: 0.5rem 1rem; border-radius: 6px; cursor: pointer; font-weight: bold; }
+        .container { max-width: 800px; margin: 2rem auto; padding: 0 1rem; }
+        .upload-box { background: #1e293b; border: 2px dashed #38bdf8; border-radius: 12px; padding: 3rem 1.5rem; text-align: center; cursor: pointer; transition: 0.2s; }
+        .upload-box:hover, .upload-box.dragover { background: #1e293b; border-color: #7dd3fc; transform: scale(1.01); }
+        .btn-select { background: #0284c7; color: #fff; border: none; padding: 0.7rem 1.5rem; border-radius: 8px; font-size: 1rem; cursor: pointer; margin-top: 1rem; }
+        .progress-area { margin-top: 1.5rem; display: none; background: #1e293b; padding: 1rem; border-radius: 8px; }
+        .progress-bar { width: 100%; background: #334155; height: 10px; border-radius: 5px; overflow: hidden; margin-top: 0.5rem; }
+        .progress-fill { height: 100%; background: #38bdf8; width: 0%; transition: width 0.2s; }
+        .list-section { margin-top: 2.5rem; }
+        .video-item { background: #1e293b; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; border: 1px solid #334155; }
+        .video-info h4 { margin: 0 0 0.3rem; color: #f8fafc; }
+        .video-info small { color: #94a3b8; }
+        .actions { display: flex; gap: 0.5rem; }
+        .btn-sm { padding: 0.4rem 0.8rem; border: none; border-radius: 6px; cursor: pointer; font-size: 0.85rem; color: #fff; text-decoration: none; }
+        .btn-view { background: #10b981; }
+        .btn-copy { background: #3b82f6; }
+        .btn-del { background: #ef4444; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h2>VidDrop Admin</h2>
+    <button class="btn-logout" onclick="logout()">Keluar</button>
+</header>
+
+<div class="container">
+    <h1>Upload Video Baru</h1>
+    <p style="color:#94a3b8;">Unggah video untuk mendapatkan tautan berbagi publik.</p>
+
+    <div class="upload-box" id="dropZone">
+        <p style="font-size: 1.1rem; margin: 0;">Tarik & lepas file video di sini</p>
+        <p style="color: #94a3b8; font-size: 0.9rem;">atau</p>
+        <input type="file" id="fileInput" accept="video/*" hidden>
+        <button class="btn-select" onclick="document.getElementById('fileInput').click()">Pilih File Video</button>
+    </div>
+
+    <div class="progress-area" id="progressArea">
+        <div style="display:flex; justify-content:space-between;">
+            <span id="fileName">video.mp4</span>
+            <span id="percentText">0%</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    </div>
+
+    <div class="list-section">
+        <h2>Daftar Tautan Video</h2>
+        <div id="videoList"><p style="color:#94a3b8;">Belum ada video yang diunggah.</p></div>
+    </div>
+</div>
+
+<script>
+    // Proteksi Halaman Admin
+    if (localStorage.getItem("viddrop_auth") !== "true") {
+        window.location.href = "login.html";
+    }
+
+    function logout() {
+        localStorage.removeItem("viddrop_auth");
+        window.location.href = "login.html";
+    }
+
+    // Setup IndexedDB untuk menyimpan file video
+    let db;
+    const request = indexedDB.open("VidDropDB", 1);
+    request.onupgradeneeded = (e) => {
+        db = e.target.result;
+        db.createObjectStore("videos", { keyPath: "id" });
+    };
+    request.onsuccess = (e) => {
+        db = e.target.result;
+        renderList();
+    };
+
+    const dropZone = document.getElementById("dropZone");
+    const fileInput = document.getElementById("fileInput");
+
+    dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("dragover"); });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+    dropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropZone.classList.remove("dragover");
+        if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener("change", () => {
+        if (fileInput.files.length) handleFile(fileInput.files[0]);
+    });
+
+    function handleFile(file) {
+        if (!file.type.startsWith("video/")) {
+            alert("Harap pilih file format video (MP4, WebM, dll).");
+            return;
+        }
+
+        const progressArea = document.getElementById("progressArea");
+        const progressFill = document.getElementById("progressFill");
+        const percentText = document.getElementById("percentText");
+        document.getElementById("fileName").textContent = file.name;
+        progressArea.style.display = "block";
+
+        let progress = 0;
+        const interval = setInterval(() => {
+            progress += 20;
+            progressFill.style.width = progress + "%";
+            percentText.textContent = progress + "%";
+            if (progress >= 100) {
+                clearInterval(interval);
+                saveVideoToDB(file);
+            }
+        }, 150);
+    }
+
+    function saveVideoToDB(file) {
+        const id = "vid-" + Math.random().toString(36).substring(2, 8);
+        const videoData = {
+            id: id,
+            title: file.name,
+            blob: file,
+            date: new Date().toLocaleString("id-ID")
+        };
+
+        const tx = db.transaction("videos", "readwrite");
+        tx.objectStore("videos").add(videoData);
+        tx.oncomplete = () => {
+            setTimeout(() => {
+                document.getElementById("progressArea").style.display = "none";
+                document.getElementById("progressFill").style.width = "0%";
+                renderList();
+            }, 400);
+        };
+    }
+
+    function renderList() {
+        const listEl = document.getElementById("videoList");
+        const tx = db.transaction("videos", "readonly");
+        const store = tx.objectStore("videos");
+        const getAll = store.getAll();
+
+        getAll.onsuccess = () => {
+            const videos = getAll.result;
+            if (!videos.length) {
+                listEl.innerHTML = '<p style="color:#94a3b8;">Belum ada video yang diunggah.</p>';
+                return;
+            }
+
+            const baseUrl = window.location.href.substring(0, window.location.href.lastIndexOf("/") + 1);
+            listEl.innerHTML = videos.map(v => {
+                const shareUrl = `${baseUrl}index.html?id=${v.id}`;
+                return `
+                <div class="video-item">
+                    <div class="video-info">
+                        <h4>${v.title}</h4>
+                        <small>ID: ${v.id} • Diunggah: ${v.date}</small>
+                    </div>
+                    <div class="actions">
+                        <a href="${shareUrl}" target="_blank" class="btn-sm btn-view">Tonton</a>
+                        <button class="btn-sm btn-copy" onclick="copyLink('${shareUrl}')">Salin Link</button>
+                        <button class="btn-sm btn-del" onclick="deleteVideo('${v.id}')">Hapus</button>
+                    </div>
+                </div>`;
+            }).join("");
+        };
+    }
+
+    function copyLink(url) {
+        navigator.clipboard.writeText(url);
+        alert("Tautan berhasil disalin:\n" + url);
+    }
+
+    function deleteVideo(id) {
+        if (!confirm("Hapus video ini?")) return;
+        const tx = db.transaction("videos", "readwrite");
+        tx.objectStore("videos").delete(id);
+        tx.oncomplete = () => renderList();
+    }
+</script>
+
+</body>
+</html>
