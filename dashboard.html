@@ -8,8 +8,8 @@
         window.location.href = "login.html";
     }
 
-    // Pembuat kode singkat 8 karakter (huruf besar, kecil, angka)
-    function generateShortCode(length = 8) {
+    // Pembuat kode unik singkat 6 karakter
+    function generateShortCode(length = 6) {
         const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
         const array = new Uint32Array(length);
         window.crypto.getRandomValues(array);
@@ -18,6 +18,18 @@
             code += chars[array[i] % chars.length];
         }
         return code;
+    }
+
+    // Fungsi pemendek URL otomatis via is.gd (fallback ke link pendek lokal jika offline)
+    async function shortenUrl(longUrl) {
+        try {
+            const res = await fetch(`https://is.gd{encodeURIComponent(longUrl)}`);
+            if (res.ok) {
+                const shortText = await res.text();
+                if (shortText.startsWith("https://")) return shortText.trim();
+            }
+        } catch (e) {}
+        return longUrl;
     }
 
     let db;
@@ -69,10 +81,15 @@
         }, 150);
     }
 
-    function saveVideoToDB(file) {
-        const shortId = generateShortCode(8);
+    async function saveVideoToDB(file) {
+        const shortId = generateShortCode(6);
+        const baseUrl = window.location.href.substring(0, window.location.href.lastIndexOf("/") + 1);
+        const cleanUrl = `${baseUrl}?v=${shortId}`;
+        const finalShortUrl = await shortenUrl(cleanUrl);
+
         const videoData = {
             id: shortId,
+            shortUrl: finalShortUrl,
             title: file.name,
             blob: file,
             date: new Date().toLocaleString("id-ID")
@@ -104,17 +121,16 @@
 
             const baseUrl = window.location.href.substring(0, window.location.href.lastIndexOf("/") + 1);
             listEl.innerHTML = videos.map(v => {
-                // Link singkat tanpa index.html & tanpa parameter panjang
-                const shareUrl = `${baseUrl}?v=${v.id}`;
+                const displayUrl = v.shortUrl || `${baseUrl}?v=${v.id}`;
                 return `
                 <div class="video-item">
                     <div class="video-info">
                         <h4>${v.title}</h4>
-                        <small>Link: ${shareUrl} • ${v.date}</small>
+                        <small>Link: <strong style="color:#38bdf8;">${displayUrl}</strong> • ${v.date}</small>
                     </div>
                     <div class="actions">
-                        <a href="${shareUrl}" target="_blank" class="btn-sm btn-view">Tonton</a>
-                        <button class="btn-sm btn-copy" onclick="copyLink('${shareUrl}')">Salin Link</button>
+                        <a href="${displayUrl}" target="_blank" class="btn-sm btn-view">Tonton</a>
+                        <button class="btn-sm btn-copy" onclick="copyLink('${displayUrl}')">Salin Link</button>
                         <button class="btn-sm btn-del" onclick="deleteVideo('${v.id}')">Hapus</button>
                     </div>
                 </div>`;
@@ -124,7 +140,7 @@
 
     function copyLink(url) {
         navigator.clipboard.writeText(url);
-        alert("Link singkat berhasil disalin:\n" + url);
+        alert("Link pendek berhasil disalin:\n" + url);
     }
 
     function deleteVideo(id) {
