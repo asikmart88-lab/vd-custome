@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VidDrop Player</title>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background: #0f172a; color: #f8fafc; margin: 0; display: flex; flex-direction: column; min-height: 100vh; }
+        header { background: #1e293b; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; }
+        header h2 { margin: 0; color: #38bdf8; font-size: 1.3rem; }
+        .btn-admin { background: #334155; color: #f8fafc; text-decoration: none; padding: 0.45rem 0.9rem; border-radius: 6px; font-size: 0.85rem; }
+        .btn-admin:hover { background: #475569; }
+        .main { flex: 1; display: flex; justify-content: center; align-items: center; padding: 1.5rem; }
+        .player-card { background: #1e293b; padding: 1.5rem; border-radius: 12px; width: 100%; max-width: 850px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); border: 1px solid #334155; }
+        video { width: 100%; border-radius: 8px; background: #000; max-height: 75vh; display: block; }
+        .meta { margin-top: 1rem; }
+        .meta h3 { margin: 0 0 0.3rem; font-size: 1.2rem; color: #f8fafc; word-break: break-all; }
+        .meta small { color: #94a3b8; }
+        .empty-state { text-align: center; padding: 3rem 1rem; color: #94a3b8; }
+        .empty-state h3 { color: #f87171; margin-bottom: 0.5rem; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h2>VidDrop</h2>
+    <a href="login.html" class="btn-admin">Admin Portal</a>
+</header>
+
+<div class="main">
+    <div class="player-card" id="contentArea">
+        <div class="empty-state">Memuat pemutar video...</div>
+    </div>
+</div>
+
+<script>
+    const params = new URLSearchParams(window.location.search);
+    const videoId = params.get("v") || params.get("id");
+    const sig = params.get("sig");
+    const contentArea = document.getElementById("contentArea");
+
+    if (!videoId) {
+        contentArea.innerHTML = `
+            <div class="empty-state">
+                <h3>Video Tidak Ditemukan</h3>
+                <p>Tautan video tidak lengkap atau parameter token tidak valid.</p>
+            </div>`;
+    } else {
+        const request = indexedDB.open("VidDropDB", 1);
+        request.onupgradeneeded = (e) => {
+            e.target.result.createObjectStore("videos", { keyPath: "id" });
+        };
+        request.onsuccess = (e) => {
+            const db = e.target.result;
+            const tx = db.transaction("videos", "readonly");
+            const getReq = tx.objectStore("videos").get(videoId);
+
+            getReq.onsuccess = () => {
+                const video = getReq.result;
+                if (!video) {
+                    contentArea.innerHTML = `
+                        <div class="empty-state">
+                            <h3>Video Tidak Tersedia</h3>
+                            <p>Video telah dihapus atau hanya tersimpan di penyimpanan lokal browser pengunggah.</p>
+                        </div>`;
+                    return;
+                }
+
+                if (video.sig && sig && video.sig !== sig) {
+                    contentArea.innerHTML = `
+                        <div class="empty-state">
+                            <h3>Akses Ditolak</h3>
+                            <p>Signature keamanan tautan video tidak cocok.</p>
+                        </div>`;
+                    return;
+                }
+
+                const videoUrl = URL.createObjectURL(video.blob);
+                contentArea.innerHTML = `
+                    <video controls autoplay playsinline src="${videoUrl}"></video>
+                    <div class="meta">
+                        <h3>${video.title}</h3>
+                        <small>Diunggah pada: ${video.date}</small>
+                    </div>`;
+            };
+        };
+    }
+</script>
+
+</body>
+</html>
