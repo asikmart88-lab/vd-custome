@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tonton Video - VidDrop</title>
+    <script src="https://tailwindcss.com"></script>
+    <link href="https://cloudflare.com" rel="stylesheet">
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans">
+
+    <!-- Navbar Publik (Tanpa Menu Upload) -->
+    <header class="bg-white border-b border-slate-200">
+        <div class="max-w-4xl mx-auto px-4 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-2 text-blue-600 font-bold text-xl">
+                <i class="fa-solid fa-play-circle text-2xl"></i>
+                <span>VidDrop</span>
+            </div>
+            <span class="text-xs text-slate-400">Layanan Berbagi Video</span>
+        </div>
+    </header>
+
+    <!-- Konten Pemutar -->
+    <main class="flex-grow flex items-center justify-center p-4">
+        <div class="w-full max-w-3xl">
+
+            <!-- Tampilan Jika Parameter URL Video Valid -->
+            <div id="player-card" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="bg-black aspect-video w-full flex items-center justify-center">
+                    <!-- Placeholder video contoh -->
+                    <video id="public-video" controls class="w-full h-full max-h-[480px]" src="https://googleapis.com">
+                        Browser Anda tidak mendukung pemutar video.
+                    </video>
+                </div>
+                <div class="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h1 id="video-title" class="text-lg font-bold text-slate-900">Judul Video</h1>
+                        <p id="video-code" class="text-xs text-slate-500 mt-1">ID Tautan: -</p>
+                    </div>
+                    <button onclick="copyCurrentUrl()" id="share-btn" class="bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium px-4 py-2.5 rounded-lg transition whitespace-nowrap">
+                        <i class="fa-regular fa-copy mr-1"></i> Bagikan Link
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tampilan Jika Pengunjung Membuka Halaman Utama Tanpa Kode Video -->
+            <div id="empty-state" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-10 text-center max-w-md mx-auto">
+                <div class="w-14 h-14 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <i class="fa-solid fa-video-slash text-xl"></i>
+                </div>
+                <h2 class="text-lg font-bold text-slate-800">Video Tidak Ditemukan</h2>
+                <p class="text-sm text-slate-500 mt-1">Pastikan Anda membuka tautan lengkap yang dibagikan kepada Anda.</p>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // Membaca parameter ?v=kode dari URL
+        const params = new URLSearchParams(window.location.search);
+        const videoId = params.get('v');
+        const videoTitle = params.get('title');
+
+        if (videoId) {
+            document.getElementById('player-card').classList.remove('hidden');
+            document.getElementById('video-title').textContent = videoTitle || 'Video Tanpa Judul';
+            document.getElementById('video-code').textContent = `ID Tautan: ${videoId}`;
+        } else {
+            document.getElementById('empty-state').classList.remove('hidden');
+        }
+
+        function copyCurrentUrl() {
+            navigator.clipboard.writeText(window.location.href);
+            const btn = document.getElementById('share-btn');
+            btn.innerHTML = '<i class="fa-solid fa-check mr-1"></i> Tersalin!';
+            setTimeout(() => {
+                btn.innerHTML = '<i class="fa-regular fa-copy mr-1"></i> Bagikan Link';
+            }, 2000);
+        }
+    </script>
+</body>
+</html>
