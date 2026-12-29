@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login Admin 2FAS - VidDrop</title>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background: #0f172a; color: #f8fafc; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .card { background: #1e293b; padding: 2.5rem; border-radius: 12px; width: 100%; max-width: 400px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+        h1 { margin: 0 0 0.5rem; font-size: 1.5rem; text-align: center; color: #38bdf8; }
+        p { margin: 0 0 1.5rem; font-size: 0.9rem; text-align: center; color: #94a3b8; }
+        .form-group { margin-bottom: 1.2rem; }
+        label { display: block; margin-bottom: 0.4rem; font-size: 0.9rem; }
+        input { width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 1rem; }
+        input#totpCode { letter-spacing: 0.4rem; text-align: center; font-size: 1.3rem; font-weight: bold; }
+        input:focus { outline: none; border-color: #38bdf8; }
+        button { width: 100%; padding: 0.85rem; border: none; border-radius: 8px; background: #0284c7; color: #fff; font-size: 1rem; font-weight: bold; cursor: pointer; margin-top: 0.5rem; transition: 0.2s; }
+        button:hover { background: #0369a1; }
+        .error { color: #f87171; font-size: 0.85rem; text-align: center; margin-top: 1rem; display: none; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h1>Portal Admin VidDrop</h1>
+    <p>Verifikasi 2FAS Authenticator</p>
+    <form id="loginForm">
+        <div class="form-group">
+            <label for="username">Username</label>
+            <input type="text" id="username" placeholder="Masukkan username" required autocomplete="off">
+        </div>
+        <div class="form-group">
+            <label for="totpCode">Kode 2FAS (6 Digit)</label>
+            <input type="text" id="totpCode" placeholder="000000" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" required autocomplete="off">
+        </div>
+        <button type="submit">Verifikasi & Masuk</button>
+        <div id="errorMsg" class="error">Username atau Kode 2FAS salah!</div>
+    </form>
+</div>
+
+<script>
+    // 1. Hash SHA-256 untuk Username: "admin@288"
+    const HASH_USER = "30e640153160f0d97866656d63c6e85999a319c14d3d33b8459e307894609f0a";
+
+    // 2. Secret Key Base32 untuk Aplikasi 2FAS Auth (Simpan kunci ini di aplikasi 2FAS Anda!)
+    // Ganti dengan karakter Base32 acak (A-Z dan 2-7) milik Anda sendiri jika ingin lebih rahasia
+    const TOTP_SECRET = "JBSWY3DPEHPK3PXP2FAS88VD";
+
+    if (localStorage.getItem("viddrop_auth") === "true") {
+        window.location.href = "dashboard.html";
+    }
+
+    async function sha256(text) {
+        const encoder = new TextEncoder();
+        const data = encoder.encode(text);
+        const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+        return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function base32ToBytes(base32) {
+        const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        let bits = "";
+        const clean = base32.replace(/=+$/, "").toUpperCase();
+        for (let i = 0; i < clean.length; i++) {
+            const val = alphabet.indexOf(clean[i]);
+            if (val === -1) continue;
+            bits += val.toString(2).padStart(5, "0");
+        }
+        const bytes = new Uint8Array(Math.floor(bits.length / 8));
+        for (let i = 0; i < bytes.length; i++) {
+            bytes[i] = parseInt(bits.substr(i * 8, 8), 2);
+        }
+        return bytes;
+    }
+
+    async function generateTOTP(secret, windowOffset = 0) {
+        const keyBytes = base32ToBytes(secret);
+        const epoch = Math.floor(Date.now() / 1000);
+        const counter = Math.floor(epoch / 30) + windowOffset;
+
+        const counterBuffer = new ArrayBuffer(8);
+        const view = new DataView(counterBuffer);
+        view.setUint32(4, counter, false);
+
+        const cryptoKey = await crypto.subtle.importKey(
+            "raw", keyBytes, { name: "HMAC", hash: "SHA-1" }, false, ["sign"]
+        );
+        const hmac = new Uint8Array(await crypto.subtle.sign("HMAC", cryptoKey, counterBuffer));
+        const offset = hmac[hmac.length - 1] & 0x0f;
+        const code = (
+            ((hmac[offset] & 0x7f) << 24) |
+            ((hmac[offset + 1] & 0xff) << 16) |
+            ((hmac[offset + 2] & 0xff) << 8) |
+            (hmac[offset + 3] & 0xff)
+        ) % 1000000;
+
+        return code.toString().padStart(6, "0");
+    }
+
+    async function verifyTOTP(inputCode) {
+        // Cek waktu saat ini serta toleransi -30 detik dan +30 detik jika jam HP selisih tipis
+        for (let offset of [-1, 0, 1]) {
+            const validCode = await generateTOTP(TOTP_SECRET, offset);
+            if (inputCode === validCode) return true;
+        }
+        return false;
+    }
+
+    document.getElementById("loginForm").addEventListener("submit", async function(e) {
+        e.preventDefault();
+        const userInput = await sha256(document.getElementById("username").value.trim());
+        const codeInput = document.getElementById("totpCode").value.trim();
+
+        const isUserValid = (userInput === HASH_USER);
+        const isCodeValid = await verifyTOTP(codeInput);
+
+        if (isUserValid && isCodeValid) {
+            localStorage.setItem("viddrop_auth", "true");
+            window.location.href = "dashboard.html";
+        } else {
+            document.getElementById("errorMsg").style.display = "block";
+            document.getElementById("totpCode").value = "";
+        }
+    });
+</script>
+
+</body>
+</html>
