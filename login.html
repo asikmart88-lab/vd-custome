@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login Admin 2FA - VidDrop</title>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background: #0f172a; color: #f8fafc; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .card { background: #1e293b; padding: 2.5rem; border-radius: 12px; width: 100%; max-width: 400px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+        h1 { margin: 0 0 0.5rem; font-size: 1.5rem; text-align: center; color: #38bdf8; }
+        p { margin: 0 0 1.5rem; font-size: 0.9rem; text-align: center; color: #94a3b8; }
+        .form-group { margin-bottom: 1.1rem; }
+        label { display: block; margin-bottom: 0.4rem; font-size: 0.9rem; }
+        input { width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 1rem; }
+        input#otpCode { letter-spacing: 0.4rem; text-align: center; font-size: 1.3rem; font-weight: bold; }
+        input:focus { outline: none; border-color: #38bdf8; }
+        button { width: 100%; padding: 0.85rem; border: none; border-radius: 8px; background: #0284c7; color: #fff; font-size: 1rem; font-weight: bold; cursor: pointer; margin-top: 0.5rem; transition: 0.2s; }
+        button:hover { background: #0369a1; }
+        .btn-secondary { background: #334155; margin-top: 0.6rem; font-size: 0.85rem; padding: 0.6rem; }
+        .btn-secondary:hover { background: #475569; }
+        .error { color: #f87171; font-size: 0.85rem; text-align: center; margin-top: 1rem; display: none; }
+        .setup-box { background: #0f172a; border: 1px solid #334155; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; text-align: center; font-size: 0.85rem; display: none; }
+        .secret-code { font-family: monospace; font-size: 1.1rem; color: #38bdf8; background: #1e293b; padding: 0.4rem 0.6rem; border-radius: 6px; display: inline-block; margin: 0.5rem 0; letter-spacing: 2px; user-select: all; }
+        #step2Form { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h1>Portal Admin VidDrop</h1>
+    <p id="subtitle">Login Admin & 2FAS Authenticator</p>
+
+    <!-- TAHAP 1: Username & Password -->
+    <form id="step1Form">
+        <div class="form-group">
+            <label for="username">Username</label>
+            <input type="text" id="username" placeholder="Masukkan username" required autocomplete="off">
+        </div>
+        <div class="form-group">
+            <label for="password">Password</label>
+            <input type="password" id="password" placeholder="Masukkan password" required>
+        </div>
+        <button type="submit">Lanjutkan ke 2FA</button>
+    </form>
+
+    <!-- TAHAP 2: Kode 2FAS Auth -->
+    <form id="step2Form">
+        <div class="setup-box" id="setupBox">
+            <div><strong>Setup 2FAS Pertama Kali:</strong></div>
+            <div style="color:#94a3b8; margin-top:4px;">Buka aplikasi 2FAS Auth → klik <b>+</b> → pilih <b>Enter key manually</b>, lalu masukkan kunci rahasia ini:</div>
+            <div class="secret-code" id="secretDisplay">JBSWY3DPEHPK3PXP</div>
+            <div style="color:#94a3b8; font-size:0.8rem;">Setelah tersimpan di HP, masukkan 6 digit angkanya di bawah ini.</div>
+        </div>
+
+        <div class="form-group">
+            <label for="otpCode">Kode 2FAS Authenticator (6 Digit)</label>
+            <input type="text" id="otpCode" placeholder="000000" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" required autocomplete="off">
+        </div>
+        <button type="submit">Verifikasi & Masuk</button>
+        <button type="button" class="btn-secondary" onclick="toggleSetup()">Tampilkan Kunci Setup 2FAS</button>
+    </form>
+
+    <div id="errorMsg" class="error"></div>
+</div>
+
+<script>
+    // Kredensial terenkripsi SHA-256 untuk:
+    // Username : admin
+    // Password : user@admin288
+    const VALID_USER_HASH = "8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918";
+    const VALID_PASS_HASH = "e5a673517488a68455079b73a5514772936816c9d2b57862091d0e8c6b274031";
+
+    // Kunci Rahasia 2FA (Base32) - Anda bisa ganti dengan huruf A-Z dan angka 2-7 acak (16 karakter)
+    const TOTP_SECRET = "VIDDROP2FA88ADMIN";
+
+    const errorEl = document.getElementById("errorMsg");
+
+    function showError(msg) {
+        errorEl.textContent = msg;
+        errorEl.style.display = "block";
+    }
+
+    function toggleSetup() {
+        const box = document.getElementById("setupBox");
+        document.getElementById("secretDisplay").textContent = TOTP_SECRET;
+        box.style.display = box.style.display === "block" ? "none" : "block";
+    }
+
+    async function sha256(text) {
+        const encoder = new TextEncoder();
+        const data = encoder.encode(text);
+        const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+        return Array.from(new Uint8Array(hashBuffer))
+            .map(b => b.toString(16).padStart(2, "0"))
+            .join("");
+    }
+
+    // Tahap 1: Cek Username & Password
+    document.getElementById("step1Form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        errorEl.style.display = "none";
+
+        const userVal = document.getElementById("username").value.trim();
+        const passVal = document.getElementById("password").value;
+
+        const userHash = await sha256(userVal);
+        const passHash = await sha256(passVal);
+
+        if (userHash === VALID_USER_HASH && passHash === VALID_PASS_HASH) {
+            document.getElementById("step1Form").style.display = "none";
+            document.getElementById("step2Form").style.display = "block";
+            document.getElementById("subtitle").textContent = "Masukkan kode 6 digit dari aplikasi 2FAS Auth";
+            document.getElementById("otpCode").focus();
+        } else {
+            showError("Username atau password salah!");
+        }
+    });
+
+    // Fungsi dekode Base32 untuk TOTP
+    function base32ToBytes(base32) {
+        const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        let bits = "";
+        const clean = base32.replace(/=+$/, "").toUpperCase();
+        for (let i = 0; i < clean.length; i++) {
+            const val = alphabet.indexOf(clean[i]);
+            if (val === -1) continue;
+            bits += val.toString(2).padStart(5, "0");
+        }
+        const bytes = new Uint8Array(Math.floor(bits.length / 8));
+        for (let i = 0; i < bytes.length; i++) {
+            bytes[i] = parseInt(bits.substr(i * 8, 8), 2);
+        }
+        return bytes;
+    }
+
+    // Generator kode TOTP 6 digit standar (RFC 6238)
+    async function generateTOTP(secret, timeStepOffset = 0) {
+        const keyBytes = base32ToBytes(secret);
+        const epoch = Math.floor(Date.now() / 1000);
+        const counter = Math.floor(epoch / 30) + timeStepOffset;
+
+        const counterBuffer = new ArrayBuffer(8);
+        const view = new DataView(counterBuffer);
+        view.setUint32(4, counter, false);
+
+        const cryptoKey = await crypto.subtle.importKey(
+            "raw",
+            keyBytes,
+            { name: "HMAC", hash: "SHA-1" },
+            false,
+            ["sign"]
+        );
+
+        const hmac = new Uint8Array(await crypto.subtle.sign("HMAC", cryptoKey, counterBuffer));
+        const offset = hmac[hmac.length - 1] & 0x0f;
+        const binary =
+            ((hmac[offset] & 0x7f) << 24) |
+            ((hmac[offset + 1] & 0xff) << 16) |
+            ((hmac[offset + 2] & 0xff) << 8) |
+            (hmac[offset + 3] & 0xff);
+
+        return (binary % 1000000).toString().padStart(6, "0");
+    }
+
+    // Tahap 2: Verifikasi 6 digit 2FAS Auth (toleransi selisih waktu ±30 detik)
+    document.getElementById("step2Form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        errorEl.style.display = "none";
+
+        const inputOtp = document.getElementById("otpCode").value.trim();
+        const prevOtp = await generateTOTP(TOTP_SECRET, -1);
+        const currOtp = await generateTOTP(TOTP_SECRET, 0);
+        const nextOtp = await generateTOTP(TOTP_SECRET, 1);
+
+        if (inputOtp === prevOtp || inputOtp === currOtp || inputOtp === nextOtp) {
+            localStorage.setItem("viddrop_auth", "true");
+            window.location.href = "dashboard.html";
+        } else {
+            showError("Kode 2FAS salah! Pastikan jam di HP Anda sudah otomatis.");
+            document.getElementById("otpCode").value = "";
+        }
+    });
+</script>
+
+</body>
+</html>
