@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login Admin - VidDrop</title>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background: #0f172a; color: #f8fafc; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .card { background: #1e293b; padding: 2.5rem; border-radius: 12px; width: 100%; max-width: 400px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+        h1 { margin: 0 0 0.5rem; font-size: 1.5rem; text-align: center; color: #38bdf8; }
+        p { margin: 0 0 1.5rem; font-size: 0.9rem; text-align: center; color: #94a3b8; }
+        .form-group { margin-bottom: 1rem; }
+        label { display: block; margin-bottom: 0.4rem; font-size: 0.9rem; }
+        input { width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 1rem; }
+        input:focus { outline: none; border-color: #38bdf8; }
+        button { width: 100%; padding: 0.8rem; border: none; border-radius: 8px; background: #0284c7; color: #fff; font-size: 1rem; font-weight: bold; cursor: pointer; margin-top: 0.5rem; }
+        button:hover { background: #0369a1; }
+        .error { color: #f87171; font-size: 0.85rem; text-align: center; margin-top: 1rem; display: none; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h1>Portal Admin VidDrop</h1>
+    <p>Autentikasi Aman Berbasis Cloud</p>
+    <form id="loginForm">
+        <div class="form-group">
+            <label for="email">Email Admin</label>
+            <input type="email" id="email" placeholder="admin@domain.com" required>
+        </div>
+        <div class="form-group">
+            <label for="password">Password</label>
+            <input type="password" id="password" placeholder="Masukkan password" required>
+        </div>
+        <button type="submit" id="btnLogin">Masuk ke Dashboard</button>
+        <div id="errorMsg" class="error">Email atau password salah!</div>
+    </form>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://gstatic.com";
+    import { getAuth, signInWithEmailAndPassword } from "https://gstatic.com";
+
+    // TEMPEL KONFIGURASI FIREBASE ANDA DI SINI
+    const firebaseConfig = {
+        apiKey: "ISI_API_KEY_ANDA",
+        authDomain: "ISI_AUTH_DOMAIN_ANDA",
+        projectId: "ISI_PROJECT_ID_ANDA",
+        storageBucket: "ISI_STORAGE_BUCKET_ANDA",
+        messagingSenderId: "ISI_SENDER_ID_ANDA",
+        appId: "ISI_APP_ID_ANDA"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const email = document.getElementById("email").value.trim();
+        const pass = document.getElementById("password").value;
+        const btn = document.getElementById("btnLogin");
+        const err = document.getElementById("errorMsg");
+
+        btn.textContent = "Memeriksa...";
+        err.style.display = "none";
+
+        try {
+            await signInWithEmailAndPassword(auth, email, pass);
+            localStorage.setItem("viddrop_auth", "true");
+            window.location.href = "dashboard.html";
+        } catch (error) {
+            err.style.display = "block";
+            btn.textContent = "Masuk ke Dashboard";
+        }
+    });
+</script>
+
+</body>
+</html>
